@@ -1,0 +1,2388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>AB PLC MSG PATH 생성기</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#00e5ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MSG PATH">
+<meta name="mobile-web-app-capable" content="yes">
+
+<!-- SEO -->
+<meta name="description" content="Allen-Bradley ControlLogix MSG PATH 생성기 — ENET/CNET, 에러코드 조치사항, 기종별 MSG Type 가이드">
+<meta name="keywords" content="Allen Bradley, ControlLogix, MSG PATH, PLC, ENET, CNET, Logix5000">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@400;600;700&display=swap');
+
+:root {
+  --rack-body: #2a2e35;
+  --rack-rail: #1a1c20;
+  --rack-screw: #4a5060;
+  --slot-empty: #1e2128;
+  --slot-border: #3a3f4a;
+  --cpu-green: #00c853;
+  --enet-blue: #0288d1;
+  --cnet-orange: #e65100;
+  --selected-me: #00e5ff;
+  --selected-them: #ff6d00;
+  --bg: #0d1117;
+  --panel: #161b22;
+  --panel2: #1c2128;
+  --text: #e6edf3;
+  --muted: #7d8590;
+  --accent: #00e5ff;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Noto Sans KR', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding: 14px;
+  background-image: 
+    radial-gradient(ellipse at 20% 0%, rgba(0,229,255,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 100%, rgba(255,109,0,0.03) 0%, transparent 60%);
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 18px;
+}
+.header h1 {
+  font-family: 'Orbitron', monospace;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--accent);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  text-shadow: 0 0 20px rgba(0,229,255,0.5);
+}
+.header p {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+  letter-spacing: 1px;
+}
+
+.tabs {
+  display: flex;
+  background: var(--rack-rail);
+  border-radius: 8px;
+  padding: 3px;
+  margin-bottom: 16px;
+  border: 1px solid #2d3139;
+  gap: 3px;
+}
+.tab {
+  flex: 1;
+  padding: 9px 4px;
+  text-align: center;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: var(--muted);
+  border: none;
+  background: transparent;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 1px;
+}
+.tab.active {
+  background: linear-gradient(135deg, #003d4d, #00262e);
+  color: var(--accent);
+  border: 1px solid rgba(0,229,255,0.3);
+  box-shadow: 0 0 12px rgba(0,229,255,0.2);
+}
+
+/* ===== RACK ===== */
+.rack-wrapper { margin-bottom: 14px; }
+.rack-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  padding-left: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rack-label::before {
+  content: '';
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  flex-shrink: 0;
+}
+.rack-label.them-label::before {
+  background: var(--selected-them);
+  box-shadow: 0 0 8px var(--selected-them);
+}
+
+/* Chassis outer shell */
+.rack-chassis {
+  background: linear-gradient(180deg, #3d424e 0%, #252930 5px, #1e2229 calc(100% - 5px), #111318 100%);
+  border-radius: 6px;
+  padding: 7px 8px 9px;
+  border: 2px solid #42475a;
+  box-shadow:
+    0 6px 24px rgba(0,0,0,0.7),
+    inset 0 1px 0 rgba(255,255,255,0.1),
+    inset 0 -2px 0 rgba(0,0,0,0.5);
+  position: relative;
+}
+
+/* Top bar: brand + power LEDs */
+.rack-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  padding: 0 4px;
+}
+.rack-brand {
+  font-family: 'Orbitron', monospace;
+  font-size: 7px;
+  font-weight: 700;
+  color: #666;
+  letter-spacing: 1.5px;
+}
+.rack-power-leds {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.pwr-led {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: #111;
+  border: 1px solid #2a2a2a;
+  box-shadow: inset 0 1px 1px rgba(0,0,0,0.6);
+}
+.pwr-led.g { background: #00c853; box-shadow: 0 0 6px #00c853, 0 0 2px #00c853; }
+.pwr-led.a { background: #ffa000; box-shadow: 0 0 6px #ffa000; }
+
+/* Slots row */
+.rack-slots {
+  display: flex;
+  gap: 2px;
+  align-items: stretch;
+  background: #0f1218;
+  border-radius: 3px;
+  padding: 3px;
+  border: 1px solid #1a1e28;
+}
+
+/* Each slot */
+.rack-slot {
+  flex: 1;
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Face plate */
+.slot-face {
+  border-radius: 3px;
+  padding: 5px 2px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  min-height: 74px;
+  transition: all 0.15s ease;
+  /* default: empty slot */
+  background: linear-gradient(180deg, #161a22 0%, #111520 100%);
+  border: 1px solid #252a35;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.03), inset 0 -1px 0 rgba(0,0,0,0.4);
+}
+
+/* Screw heads top & bottom */
+.slot-face::before,
+.slot-face::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #5a5a6a 0%, #2a2a38 55%, #1a1a22 100%);
+  border: 1px solid #181820;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.04);
+  z-index: 2;
+}
+.slot-face::before { top: 3px; }
+.slot-face::after  { bottom: 3px; }
+
+/* Left-edge handle bar */
+.slot-handle {
+  position: absolute;
+  left: 2px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: linear-gradient(180deg, #4a4a5a, #2a2a38, #4a4a5a);
+  border-radius: 1px;
+  opacity: 0.7;
+}
+
+/* Module type label */
+.module-tag {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 6.5px;
+  letter-spacing: 0.3px;
+  color: #3a4050;
+  line-height: 1;
+  text-align: center;
+  margin-top: 6px;
+  transition: color 0.15s;
+}
+
+/* Status LEDs on module face */
+.slot-leds {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0;
+}
+.s-led {
+  width: 4px; height: 4px;
+  border-radius: 1px;
+  background: #0d0f14;
+  border: 1px solid #1e2230;
+  transition: all 0.15s;
+}
+
+/* Slot number at bottom */
+.slot-num {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  color: #3a4050;
+  margin-top: auto;
+  line-height: 1;
+  transition: color 0.15s;
+}
+
+/* ── CPU slot (0) — always slightly different ── */
+.rack-slot.cpu-slot .slot-face {
+  background: linear-gradient(180deg, #0d2e1c 0%, #091c12 100%);
+  border-color: #1a4a2a;
+}
+.rack-slot.cpu-slot .module-tag { color: #1a7a3a; }
+.rack-slot.cpu-slot .s-led { background: #00c853; box-shadow: 0 0 3px #00c853; border-color: #005522; }
+.rack-slot.cpu-slot .slot-num { color: #00c853; }
+
+/* ── Selected: ME (cyan) ── */
+.rack-slot.sel-me .slot-face {
+  background: linear-gradient(180deg, #002d3d 0%, #001e2a 100%);
+  border-color: var(--selected-me);
+  box-shadow: 0 0 10px rgba(0,229,255,0.25), inset 0 0 8px rgba(0,229,255,0.06);
+}
+.rack-slot.sel-me .module-tag { color: var(--selected-me); }
+.rack-slot.sel-me .s-led { background: var(--selected-me); box-shadow: 0 0 4px var(--selected-me); border-color: #003a4a; }
+.rack-slot.sel-me .slot-num { color: var(--selected-me); }
+
+/* ── Selected: THEM (orange) ── */
+.rack-slot.sel-them .slot-face {
+  background: linear-gradient(180deg, #2d1500 0%, #1c0d00 100%);
+  border-color: var(--selected-them);
+  box-shadow: 0 0 10px rgba(255,109,0,0.25), inset 0 0 8px rgba(255,109,0,0.06);
+}
+.rack-slot.sel-them .module-tag { color: var(--selected-them); }
+.rack-slot.sel-them .s-led { background: var(--selected-them); box-shadow: 0 0 4px var(--selected-them); border-color: #4a1a00; }
+.rack-slot.sel-them .slot-num { color: var(--selected-them); }
+
+/* Bottom DIN rail strip */
+.rack-bottom-rail {
+  height: 7px;
+  background: linear-gradient(180deg, #1a1e26, #212530);
+  border-radius: 0 0 3px 3px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 8px;
+}
+.rail-notch {
+  width: 7px; height: 3px;
+  background: #0d0f14;
+  border-radius: 1px;
+  border: 1px solid #2a2e38;
+}
+
+/* Selection status badge */
+.sel-badge {
+  text-align: center;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+  height: 18px;
+}
+.sel-badge span { font-weight: 700; font-size: 13px; }
+.sel-badge.me-badge span { color: var(--selected-me); }
+.sel-badge.them-badge span { color: var(--selected-them); }
+
+/* ===== FORM ===== */
+.form-card {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.form-card label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  display: block;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+input[type="text"] {
+  width: 100%;
+  background: #0d1117;
+  border: 1.5px solid #30363d;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 16px;
+  font-family: 'Share Tech Mono', monospace;
+  padding: 10px 12px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,229,255,0.1); }
+input::placeholder { color: #2d3139; }
+
+.gen-btn {
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(135deg, #003d4d 0%, #00262e 100%);
+  border: 1.5px solid rgba(0,229,255,0.4);
+  border-radius: 10px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'Orbitron', monospace;
+  letter-spacing: 2px;
+  cursor: pointer;
+  margin-top: 4px;
+  box-shadow: 0 0 20px rgba(0,229,255,0.12);
+  transition: all 0.2s;
+  text-transform: uppercase;
+}
+.gen-btn:active { opacity: 0.8; transform: scale(0.99); }
+
+/* ===== RESULT ===== */
+.result-box {
+  background: #0d1117;
+  border: 1px solid #21262d;
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 10px;
+}
+.result-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+}
+.path-value {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
+  word-break: break-all;
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+.path-value.them-color { color: var(--selected-them); }
+
+.breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.bd-item {
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 5px;
+  padding: 4px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 36px;
+}
+.bd-val {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e6edf3;
+  line-height: 1.2;
+}
+.bd-desc {
+  font-size: 9px;
+  color: #484f58;
+  text-align: center;
+  margin-top: 1px;
+}
+
+.copy-btn {
+  width: 100%;
+  padding: 9px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.copy-btn.copied { color: var(--accent); border-color: rgba(0,229,255,0.4); }
+
+.hidden { display: none; }
+
+/* ===== GUIDE ===== */
+.guide-block {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.guide-block h3 {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+.struct-grid {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+.struct-key {
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--accent);
+  font-weight: 700;
+}
+.struct-val { color: #8b949e; }
+.guide-block p { font-size: 12px; color: #8b949e; line-height: 1.9; }
+.guide-block code { font-family: 'Share Tech Mono', monospace; color: var(--accent); }
+
+/* ===== MSG CONFIG STYLES ===== */
+.notice-box {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: #0d2137;
+  border: 1px solid #1a4a6a;
+  border-radius: 10px;
+  padding: 13px;
+  margin-bottom: 16px;
+}
+.notice-icon {
+  font-size: 18px;
+  color: #38bdf8;
+  flex-shrink: 0;
+  width: 24px;
+  text-align: center;
+  margin-top: 1px;
+}
+.notice-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  margin-bottom: 5px;
+  letter-spacing: 0.3px;
+}
+.notice-body {
+  font-size: 11px;
+  color: #4a8fa8;
+  line-height: 1.7;
+}
+.notice-body strong { color: #7dd3fc; }
+
+.msg-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+.arrow-badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  flex-shrink: 0;
+}
+.arrow-badge.write { background: #1a3a1a; color: #4ade80; border: 1px solid #2a5a2a; }
+.arrow-badge.read  { background: #1a2a3a; color: #60a5fa; border: 1px solid #1e4a6a; }
+
+.msg-card {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.msg-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.plc-badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.plc-badge.l5k  { background: #0d2a1a; color: #4ade80; border: 1px solid #1a4a2a; }
+.plc-badge.plc5 { background: #1a1a0d; color: #facc15; border: 1px solid #3a3a10; }
+.plc-badge.slc  { background: #1a0d2a; color: #c084fc; border: 1px solid #3a1a5a; }
+.plc-badge.plc2 { background: #2a1a0d; color: #fb923c; border: 1px solid #4a2a10; }
+.arrow-line {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #30363d;
+  letter-spacing: -1px;
+}
+
+.msg-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.msg-field {
+  border-radius: 7px;
+  padding: 9px 10px;
+  border: 1px solid;
+}
+.msg-field.src { background: #0d1a0d; border-color: #1a3a1a; }
+.msg-field.dst { background: #1a0d0d; border-color: #3a1a1a; }
+.field-label {
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  font-family: 'Share Tech Mono', monospace;
+}
+.field-val code {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  color: #e6edf3;
+  font-weight: 700;
+  display: block;
+  margin-bottom: 4px;
+}
+.field-note {
+  font-size: 9px;
+  color: #484f58;
+  line-height: 1.4;
+}
+.msg-field.src .field-note { color: #2a6a3a; }
+.msg-field.dst .field-note { color: #6a2a2a; }
+
+/* Alias Summary Table */
+.alias-summary {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 12px;
+  margin-top: 4px;
+  margin-bottom: 12px;
+}
+.alias-title {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+}
+.alias-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  font-size: 11px;
+}
+.alias-header {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  color: var(--muted);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 4px;
+  background: #0d1117;
+  border-radius: 4px;
+}
+.alias-row-label {
+  font-size: 10px;
+  color: #8b949e;
+  padding: 5px 4px;
+  line-height: 1.5;
+}
+.alias-row-label span { font-size: 9px; color: #484f58; display: block; }
+.alias-ok, .alias-no, .alias-na {
+  text-align: center;
+  padding: 5px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.alias-ok { background: #0d2a1a; color: #4ade80; }
+.alias-no { background: #2a1010; color: #f87171; }
+.alias-na { background: #1a1a1a; color: #484f58; font-weight: 400; font-size: 10px; }
+
+/* ===== MSG TYPE STYLES ===== */
+.msgtype-card {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.msgtype-header {
+  background: #161b22;
+  padding: 9px 12px;
+  border-bottom: 1px solid #2d3139;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.msgtype-row {
+  display: grid;
+  grid-template-columns: 2fr 0.7fr 1.8fr;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #21262d;
+  align-items: center;
+  font-size: 11px;
+}
+.msgtype-row:last-child { border-bottom: none; }
+.msgtype-row.header-row {
+  background: #0d1117;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  color: #484f58;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 5px 12px;
+}
+.msgtype-row.recommended {
+  background: rgba(0,229,255,0.02);
+}
+.msgtype-row code {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #e6edf3;
+  word-break: break-all;
+}
+.msgtype-row span:last-child {
+  color: #8b949e;
+  font-size: 11px;
+}
+.msgtype-row.recommended span:last-child { color: #94a3b8; }
+
+.dir-badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 3px;
+  letter-spacing: 0.3px;
+  text-align: center;
+  display: inline-block;
+}
+.read-dir  { background: #0d2030; color: #60a5fa; border: 1px solid #1a3a5a; }
+.write-dir { background: #0d2a1a; color: #4ade80; border: 1px solid #1a4a2a; }
+.both-dir  { background: #1a1a0d; color: #facc15; border: 1px solid #3a3a10; }
+
+/* ===== ERROR CODE STYLES ===== */
+.err-search-wrap {
+  position: relative;
+  margin-bottom: 10px;
+}
+.err-search-wrap input {
+  width: 100%;
+  background: #0d1117;
+  border: 1.5px solid #30363d;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: 'Noto Sans KR', sans-serif;
+  padding: 10px 36px 10px 12px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.err-search-wrap input:focus { border-color: var(--accent); }
+.err-search-wrap input::placeholder { color: #30363d; font-size: 12px; }
+.err-search-icon {
+  position: absolute;
+  right: 12px; top: 50%;
+  transform: translateY(-50%);
+  color: #484f58;
+  font-size: 18px;
+  pointer-events: none;
+}
+
+.err-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.err-pill {
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  border: 1px solid #30363d;
+  background: #161b22;
+  color: var(--muted);
+  transition: all 0.15s;
+}
+.err-pill.active {
+  background: #003d4d;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.err-item {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  transition: border-color 0.15s;
+}
+.err-item:active { border-color: #555; }
+
+.err-code-badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 6px;
+  min-width: 56px;
+  text-align: center;
+  flex-shrink: 0;
+  letter-spacing: 1px;
+}
+.sev-critical { background: #2a0808; color: #ff6b6b; border: 1px solid #6a1515; }
+.sev-warning  { background: #2a1800; color: #ffaa44; border: 1px solid #6a3800; }
+.sev-info     { background: #0a2038; color: #66bbff; border: 1px solid #1a4870; }
+.sev-msg      { background: #1a0d2a; color: #cc88ff; border: 1px solid #441a66; }
+
+.err-content { flex: 1; min-width: 0; }
+.err-desc {
+  font-size: 14px;
+  color: #f0f6ff;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-bottom: 5px;
+}
+.err-note {
+  font-size: 13px;
+  color: #9ba8b8;
+  line-height: 1.5;
+  margin-bottom: 5px;
+}
+.err-note.has-ext { color: #bb99ff; }
+.err-tag {
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 0.3px;
+  display: inline-block;
+}
+.tag-connection { background: #0d2038; color: #66bbff; border: 1px solid #1a3a60; }
+.tag-data       { background: #0d2a18; color: #55dd88; border: 1px solid #1a4a28; }
+.tag-msg        { background: #1a0d2a; color: #cc88ff; border: 1px solid #3a1a5a; }
+.tag-device     { background: #2a1400; color: #ffaa44; border: 1px solid #5a3000; }
+
+.err-bottom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.err-expand-hint {
+  font-size: 10px;
+  color: #4a7a6a;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 0.3px;
+  transition: color 0.2s;
+}
+.err-item.has-actions { cursor: pointer; }
+.err-item.has-actions:active { background: #22272f; }
+.err-item.expanded { border-color: #2a5a4a; }
+.err-item.expanded .err-expand-hint { color: #4af0b0; }
+
+/* Accordion panel */
+.err-actions {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
+  opacity: 0;
+  margin-top: 0;
+}
+.err-actions.open {
+  max-height: 600px;
+  opacity: 1;
+  margin-top: 10px;
+}
+.err-actions-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #4af0b0;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #1a3a2a;
+}
+.err-action-list {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.err-action-list li {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+.err-action-list li::marker { color: #4af0b0; }
+
+.err-empty {
+  text-align: center;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 30px 0;
+  letter-spacing: 1px;
+}
+
+/* ===== BRIDGE STYLES ===== */
+.bridge-notice {
+  background: #1a1500;
+  border: 1px solid #3a2e00;
+  border-radius: 10px;
+  padding: 13px;
+  margin-bottom: 14px;
+}
+.bridge-hop-select {
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bridge-hop-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+  flex-shrink: 0;
+}
+.bridge-hop-btns { display: flex; gap: 6px; }
+.hop-btn {
+  padding: 7px 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'Share Tech Mono', monospace;
+  cursor: pointer;
+  border: 1.5px solid #30363d;
+  background: #161b22;
+  color: var(--muted);
+  transition: all 0.15s;
+}
+.hop-btn.active {
+  background: #1a1000;
+  border-color: #fbbf24;
+  color: #fbbf24;
+  box-shadow: 0 0 10px rgba(251,191,36,0.2);
+}
+
+/* Step cards */
+.bridge-step {
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.bridge-step-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.src-color  { background: #002d3a; color: var(--selected-me); border-bottom: 1px solid #004a5a; }
+.hop-color  { background: #1a1000; color: #fbbf24;            border-bottom: 1px solid #3a2a00; }
+.dst-color  { background: #2d1500; color: var(--selected-them); border-bottom: 1px solid #4a2000; }
+
+.step-num {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  background: rgba(255,255,255,0.08);
+  flex-shrink: 0;
+}
+.bridge-step-body {
+  padding: 12px;
+  background: var(--panel2);
+}
+
+/* Path visual */
+.bridge-visual-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.bv-node {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: center;
+}
+.bv-node.src-node  { border-color: var(--selected-me);   color: var(--selected-me); }
+.bv-node.hop-node  { border-color: #fbbf24; color: #fbbf24; }
+.bv-node.dst-node  { border-color: var(--selected-them); color: var(--selected-them); }
+.bv-arrow {
+  color: #484f58;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+/* ===== BRIDGE NEW STYLES ===== */
+.br-type-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.br-type-btn {
+  flex: 1;
+  padding: 10px 4px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: 'Share Tech Mono', monospace;
+  cursor: pointer;
+  border: 1.5px solid #30363d;
+  background: #161b22;
+  color: var(--muted);
+  transition: all 0.15s;
+}
+.br-type-btn.active {
+  background: #003040;
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 10px rgba(0,229,255,0.15);
+}
+
+.br-hop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel2);
+  border: 1px solid #2d3139;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.br-hop-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+
+/* Flow preview bar */
+.br-flow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  row-gap: 5px;
+  background: #0d1117;
+  border: 1px solid #21262d;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  min-height: 44px;
+}
+.br-flow-node {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid;
+  line-height: 1.4;
+  text-align: center;
+  min-width: 50px;
+}
+.br-flow-node.fn-src  { border-color: var(--selected-me);   color: var(--selected-me);   background: #002030; }
+.br-flow-node.fn-hop  { border-color: #fbbf24; color: #fbbf24; background: #1a1200; }
+.br-flow-node.fn-dst  { border-color: var(--selected-them); color: var(--selected-them); background: #200f00; }
+.br-flow-node.fn-dim  { border-color: #2d3139; color: #3a4050; background: #0d1117; }
+.br-flow-arrow { color: #2d3139; font-size: 13px; flex-shrink: 0; }
+.br-flow-arrow.active { color: #3a4a5a; }
+
+/* Input cards */
+.br-card {
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 8px;
+  border: 1.5px solid #2d3139;
+}
+.br-card-hdr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+.hdr-src { background: #001e2a; color: var(--selected-me);   border-bottom: 1px solid #003a4a; }
+.hdr-hop { background: #120e00; color: #fbbf24;              border-bottom: 1px solid #2e2200; }
+.hdr-dst { background: #1e0e00; color: var(--selected-them); border-bottom: 1px solid #3a1800; }
+
+.br-card-body {
+  background: var(--panel2);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Slot row: label + mini slot buttons */
+.br-slot-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.br-slot-label {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.3px;
+}
+.br-slot-btns {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+}
+.br-slot-btn {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  border: 1px solid #252c38;
+  background: #0f131a;
+  color: #3a4555;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
+}
+.br-slot-btn:hover { border-color: #4a5a70; color: #7a8a9a; }
+.br-slot-btn.slot0 { border-color: #1a4a2a; color: #1a6a3a; } /* CPU hint */
+.br-slot-btn.sel-src { background: #00283a; border-color: var(--selected-me);   color: var(--selected-me);   box-shadow: 0 0 6px rgba(0,229,255,0.3); }
+.br-slot-btn.sel-hop { background: #1c1500; border-color: #fbbf24; color: #fbbf24; box-shadow: 0 0 6px rgba(251,191,36,0.25); }
+.br-slot-btn.sel-dst { background: #220f00; border-color: var(--selected-them); color: var(--selected-them); box-shadow: 0 0 6px rgba(255,109,0,0.3); }
+
+/* Network type badge inside card */
+.net-type-mini {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.ntm-btn {
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: 'Share Tech Mono', monospace;
+  cursor: pointer;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  color: #484f58;
+  transition: all 0.12s;
+}
+.ntm-btn.active-enet { background: #001830; color: #60a5fa; border-color: #1a3a6a; }
+.ntm-btn.active-cnet { background: #180d00; color: #fb923c; border-color: #4a2200; }
+
+.br-addr-input {
+  background: #0d1117;
+  border: 1.5px solid #30363d;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 15px;
+  font-family: 'Share Tech Mono', monospace;
+  padding: 9px 12px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.br-addr-input:focus { border-color: var(--accent); }
+.br-addr-input::placeholder { color: #2d3139; }
+
+/* Bridge extra */
+.br-net-tag {
+  display: inline-block;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px; font-weight: 700;
+  padding: 3px 10px; border-radius: 4px;
+  margin-bottom: 6px; letter-spacing: 0.5px;
+}
+.net-enet { background:#001830; color:#60a5fa; border:1px solid #1a3a6a; }
+.net-cnet { background:#180d00; color:#fb923c; border:1px solid #4a2200; }
+
+.br-field-group { display:flex; flex-direction:column; gap:5px; }
+.br-field-hint  { font-size:10px; color:#484f58; font-weight:400; letter-spacing:0; }
+/* PWA install banner */
+#pwa-banner {
+  background: linear-gradient(135deg, #001e2a, #002a1a);
+  border: 1px solid #00e5ff44;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #7dd3c0;
+  line-height: 1.5;
+}
+#pwa-install-btn {
+  background: linear-gradient(135deg, #00e5ff22, #00c85322);
+  border: 1.5px solid #00e5ff;
+  color: #00e5ff;
+  padding: 8px 18px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'Share Tech Mono', monospace;
+  cursor: pointer;
+  letter-spacing: 0.5px;
+}
+#pwa-install-btn:active { opacity: 0.7; }
+
+<body>
+
+<div class="header">
+  <h1>AB PLC MSG PATH</h1>
+  <p>ControlLogix / CompactLogix Path Generator</p>
+</div>
+
+<!-- PWA 설치 배너 -->
+<div id="pwa-banner" style="display:none">
+  <span>📲 앱으로 설치하면 오프라인에서도 사용 가능합니다</span>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <button id="pwa-install-btn" onclick="installPWA()">홈 화면에 추가</button>
+    <button onclick="document.getElementById('pwa-banner').style.display='none'" 
+            style="background:transparent;border:1px solid #444;color:#666;padding:7px 12px;border-radius:6px;font-size:12px;cursor:pointer">닫기</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('enet')">ENET</button>
+  <button class="tab" onclick="switchTab('bridge')">브릿지</button>
+  <button class="tab" onclick="switchTab('cnet')">CNET</button>
+  <button class="tab" onclick="switchTab('msgcfg')">MSG설정</button>
+  <button class="tab" onclick="switchTab('errcode')">에러코드</button>
+  <button class="tab" onclick="switchTab('guide')">가이드</button>
+</div>
+
+<!-- ===== ENET ===== -->
+<div id="tab-enet">
+  <div class="rack-wrapper">
+    <div class="rack-label">본인 PLC — ENET 카드 슬롯 선택</div>
+    <div class="rack-chassis">
+      <div class="rack-top-bar">
+        <span class="rack-brand">Allen-Bradley 1756</span>
+        <div class="rack-power-leds">
+          <div class="pwr-led g"></div>
+          <div class="pwr-led a"></div>
+          <div class="pwr-led"></div>
+        </div>
+      </div>
+      <div class="rack-slots" id="my-enet-rack"></div>
+      <div class="rack-bottom-rail">
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div>
+      </div>
+    </div>
+    <div class="sel-badge me-badge" id="my-enet-badge">슬롯을 터치하세요</div>
+  </div>
+
+  <div class="form-card">
+    <label>🌐 상대방 IP 주소</label>
+    <input type="text" id="target-ip" placeholder="192.168.1.10" maxlength="40">
+  </div>
+
+  <div class="rack-wrapper">
+    <div class="rack-label them-label">상대방 PLC — CPU 슬롯 선택</div>
+    <div class="rack-chassis">
+      <div class="rack-top-bar">
+        <span class="rack-brand">Allen-Bradley 1756</span>
+        <div class="rack-power-leds">
+          <div class="pwr-led g"></div>
+          <div class="pwr-led"></div>
+          <div class="pwr-led a"></div>
+        </div>
+      </div>
+      <div class="rack-slots" id="target-enet-rack"></div>
+      <div class="rack-bottom-rail">
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div>
+      </div>
+    </div>
+    <div class="sel-badge them-badge" id="target-enet-badge">슬롯을 터치하세요</div>
+  </div>
+
+  <button class="gen-btn" onclick="generateEnet()">▶ GENERATE PATH</button>
+
+  <div id="enet-result" class="hidden">
+    <div class="result-box">
+      <div class="result-label">▶ A → B  MSG PATH</div>
+      <div class="path-value" id="enet-ab"></div>
+      <div class="breakdown" id="enet-ab-bd"></div>
+      <button class="copy-btn" onclick="copyPath('enet-ab',this)">[ COPY ]</button>
+    </div>
+    <div class="result-box">
+      <div class="result-label">◀ B → A  MSG PATH</div>
+      <div class="path-value them-color" id="enet-ba"></div>
+      <div class="breakdown" id="enet-ba-bd"></div>
+      <button class="copy-btn" onclick="copyPath('enet-ba',this)">[ COPY ]</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== BRIDGE TAB ===== -->
+<div id="tab-bridge" class="hidden">
+
+  <!-- 통신 방식 -->
+  <div class="br-type-row">
+    <button class="br-type-btn active" onclick="setBrType(this,'enet')">🌐 ENET</button>
+    <button class="br-type-btn" onclick="setBrType(this,'cnet')">📡 CNET</button>
+    <button class="br-type-btn" onclick="setBrType(this,'mixed')">🔀 혼합</button>
+  </div>
+
+  <!-- 경유 PLC 수 -->
+  <div class="br-hop-row">
+    <span class="br-hop-label">경유 PLC 수</span>
+    <div style="display:flex;gap:6px">
+      <button class="hop-btn active" onclick="setBrHops(this,1)">1개</button>
+      <button class="hop-btn" onclick="setBrHops(this,2)">2개</button>
+      <button class="hop-btn" onclick="setBrHops(this,3)">3개</button>
+    </div>
+  </div>
+
+  <!-- 실시간 경로 흐름도 -->
+  <div id="br-flow-preview"></div>
+
+  <!-- 카드 -->
+  <div id="br-cards-container"></div>
+
+  <button class="gen-btn" onclick="generateBridge()">▶ PATH 생성</button>
+
+  <div id="bridge-result" class="hidden">
+    <div class="result-box">
+      <div class="result-label">▶ MSG PATH (브릿지 경유)</div>
+      <div class="path-value" id="bridge-path" style="font-size:13px;line-height:1.8;word-break:break-all"></div>
+      <div class="breakdown" id="bridge-bd"></div>
+      <button class="copy-btn" onclick="copyPath('bridge-path',this)">[ COPY ]</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ===== CNET ===== -->
+<div id="tab-cnet" class="hidden">
+  <div class="rack-wrapper">
+    <div class="rack-label">본인 PLC — CNET 카드 슬롯 선택</div>
+    <div class="rack-chassis">
+      <div class="rack-top-bar">
+        <span class="rack-brand">Allen-Bradley 1756</span>
+        <div class="rack-power-leds">
+          <div class="pwr-led g"></div>
+          <div class="pwr-led a"></div>
+          <div class="pwr-led"></div>
+        </div>
+      </div>
+      <div class="rack-slots" id="my-cnet-rack"></div>
+      <div class="rack-bottom-rail">
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div>
+      </div>
+    </div>
+    <div class="sel-badge me-badge" id="my-cnet-badge">슬롯을 터치하세요</div>
+  </div>
+
+  <div class="form-card">
+    <label>📡 상대방 네트워크 노드 번호</label>
+    <input type="text" id="target-node" placeholder="예: 3" maxlength="10">
+  </div>
+
+  <div class="rack-wrapper">
+    <div class="rack-label them-label">상대방 PLC — CPU 슬롯 선택</div>
+    <div class="rack-chassis">
+      <div class="rack-top-bar">
+        <span class="rack-brand">Allen-Bradley 1756</span>
+        <div class="rack-power-leds">
+          <div class="pwr-led g"></div>
+          <div class="pwr-led"></div>
+          <div class="pwr-led a"></div>
+        </div>
+      </div>
+      <div class="rack-slots" id="target-cnet-rack"></div>
+      <div class="rack-bottom-rail">
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div><div class="rail-notch"></div>
+        <div class="rail-notch"></div><div class="rail-notch"></div>
+      </div>
+    </div>
+    <div class="sel-badge them-badge" id="target-cnet-badge">슬롯을 터치하세요</div>
+  </div>
+
+  <button class="gen-btn" onclick="generateCnet()">▶ GENERATE PATH</button>
+
+  <div id="cnet-result" class="hidden">
+    <div class="result-box">
+      <div class="result-label">▶ A → B  MSG PATH</div>
+      <div class="path-value" id="cnet-ab"></div>
+      <div class="breakdown" id="cnet-ab-bd"></div>
+      <button class="copy-btn" onclick="copyPath('cnet-ab',this)">[ COPY ]</button>
+    </div>
+    <div class="result-box">
+      <div class="result-label">◀ B → A  MSG PATH</div>
+      <div class="path-value them-color" id="cnet-ba"></div>
+      <div class="breakdown" id="cnet-ba-bd"></div>
+      <button class="copy-btn" onclick="copyPath('cnet-ba',this)">[ COPY ]</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MSG CONFIG TAB ===== -->
+<div id="tab-msgcfg" class="hidden">
+
+  <!-- PATH는 동일하다는 안내 -->
+  <div class="notice-box">
+    <div class="notice-icon">ℹ</div>
+    <div>
+      <div class="notice-title">PATH는 상대방 기종에 관계없이 동일</div>
+      <div class="notice-body">PATH는 네트워크 경로(어떤 길로 갈지)만 정의합니다.<br>
+      상대방이 <strong>Logix5000 / PLC-5 / SLC / PLC-2</strong> 어느 기종이든<br>
+      ENET · CNET Path 값은 바뀌지 않습니다.<br>
+      기종에 따라 달라지는 것은 MSG Configuration의<br>
+      <strong>Source Tag / Destination Tag(Element)</strong> 입니다.</div>
+    </div>
+  </div>
+
+  <!-- WRITE 섹션 -->
+  <div class="msg-section-title">
+    <span class="arrow-badge write">WRITE</span>
+    Logix5000 → 상대방에 쓰기 (CIP Generic Write)
+  </div>
+
+  <div class="msg-card">
+    <div class="msg-card-header">
+      <span class="plc-badge l5k">Logix5000</span>
+      <span class="arrow-line">→→→</span>
+      <span class="plc-badge l5k">Logix5000</span>
+    </div>
+    <div class="msg-row">
+      <div class="msg-field src">
+        <div class="field-label">Source Tag (내꺼)</div>
+        <div class="field-val"><code>array_1[0]</code></div>
+        <div class="field-note">✅ Alias 태그 사용 가능</div>
+      </div>
+      <div class="msg-field dst">
+        <div class="field-label">Destination Tag (상대꺼)</div>
+        <div class="field-val"><code>array_2[0]</code></div>
+        <div class="field-note">❌ Alias 불가 — Base 태그만</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg-card">
+    <div class="msg-card-header">
+      <span class="plc-badge l5k">Logix5000</span>
+      <span class="arrow-line">→→→</span>
+      <span class="plc-badge plc5">PLC-5</span>
+      <span class="plc-badge slc">SLC</span>
+    </div>
+    <div class="msg-row">
+      <div class="msg-field src">
+        <div class="field-label">Source Tag (내꺼)</div>
+        <div class="field-val"><code>array_1[0]</code></div>
+        <div class="field-note">✅ Alias 태그 사용 가능</div>
+      </div>
+      <div class="msg-field dst">
+        <div class="field-label">Destination Element (상대꺼)</div>
+        <div class="field-val"><code>N7:10</code></div>
+        <div class="field-note">PLC-5/SLC 파일 주소 형식</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg-card">
+    <div class="msg-card-header">
+      <span class="plc-badge l5k">Logix5000</span>
+      <span class="arrow-line">→→→</span>
+      <span class="plc-badge plc2">PLC-2</span>
+    </div>
+    <div class="msg-row">
+      <div class="msg-field src">
+        <div class="field-label">Source Tag (내꺼)</div>
+        <div class="field-val"><code>array_1[0]</code></div>
+        <div class="field-note">✅ Alias 태그 사용 가능</div>
+      </div>
+      <div class="msg-field dst">
+        <div class="field-label">Destination Element (상대꺼)</div>
+        <div class="field-val"><code>010</code></div>
+        <div class="field-note">PLC-2 주소 형식 (8진수)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- READ 섹션 -->
+  <div class="msg-section-title" style="margin-top:18px">
+    <span class="arrow-badge read">READ</span>
+    Logix5000 → 상대방에서 읽기 (CIP Generic Read)
+  </div>
+
+  <div class="msg-card">
+    <div class="msg-card-header">
+      <span class="plc-badge l5k">Logix5000</span>
+      <span class="arrow-line">←←←</span>
+      <span class="plc-badge l5k">Logix5000</span>
+    </div>
+    <div class="msg-row">
+      <div class="msg-field src">
+        <div class="field-label">Source Tag (상대꺼)</div>
+        <div class="field-val"><code>array_1[0]</code></div>
+        <div class="field-note">❌ Alias 불가 — Base 태그만</div>
+      </div>
+      <div class="msg-field dst">
+        <div class="field-label">Destination Tag (내꺼)</div>
+        <div class="field-val"><code>array_2[0]</code></div>
+        <div class="field-note">✅ Alias 태그 사용 가능</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg-card">
+    <div class="msg-card-header">
+      <span class="plc-badge l5k">Logix5000</span>
+      <span class="arrow-line">←←←</span>
+      <span class="plc-badge plc5">PLC-5</span>
+      <span class="plc-badge slc">SLC</span>
+    </div>
+    <div class="msg-row">
+      <div class="msg-field src">
+        <div class="field-label">Source Element (상대꺼)</div>
+        <div class="field-val"><code>N7:10</code></div>
+        <div class="field-note">PLC-5/SLC 파일 주소 형식</div>
+      </div>
+      <div class="msg-field dst">
+        <div class="field-label">Destination Tag (내꺼)</div>
+        <div class="field-val"><code>array_1[0]</code></div>
+        <div class="field-note">✅ Alias 태그 사용 가능</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="msg-card">
+    <div class="msg-card-header">
+      <span class="plc-badge l5k">Logix5000</span>
+      <span class="arrow-line">←←←</span>
+      <span class="plc-badge plc2">PLC-2</span>
+    </div>
+    <div class="msg-row">
+      <div class="msg-field src">
+        <div class="field-label">Source Element (상대꺼)</div>
+        <div class="field-val"><code>010</code></div>
+        <div class="field-note">PLC-2 주소 형식 (8진수)</div>
+      </div>
+      <div class="msg-field dst">
+        <div class="field-label">Destination Tag (내꺼)</div>
+        <div class="field-val"><code>array_1[0]</code></div>
+        <div class="field-note">✅ Alias 태그 사용 가능</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alias 요약 -->
+  <div class="alias-summary">
+    <div class="alias-title">📌 Alias 태그 사용 가능 여부 요약</div>
+    <div class="alias-grid">
+      <div class="alias-header">구분</div>
+      <div class="alias-header">Source</div>
+      <div class="alias-header">Destination</div>
+
+      <div class="alias-row-label">WRITE<br><span>L5K→L5K</span></div>
+      <div class="alias-ok">✅ 가능</div>
+      <div class="alias-no">❌ 불가</div>
+
+      <div class="alias-row-label">WRITE<br><span>L5K→PLC5/SLC</span></div>
+      <div class="alias-ok">✅ 가능</div>
+      <div class="alias-na">— Element</div>
+
+      <div class="alias-row-label">READ<br><span>L5K←L5K</span></div>
+      <div class="alias-no">❌ 불가</div>
+      <div class="alias-ok">✅ 가능</div>
+
+      <div class="alias-row-label">READ<br><span>L5K←PLC5/SLC</span></div>
+      <div class="alias-na">— Element</div>
+      <div class="alias-ok">✅ 가능</div>
+    </div>
+  </div>
+
+  <!-- MSG TYPE 섹션 -->
+  <div class="msg-section-title" style="margin-top:18px">
+    <span class="arrow-badge" style="background:#1a1a0d;color:#facc15;border:1px solid #3a3a10;">TYPE</span>
+    MSG Type — 상대방 기종에 따라 선택
+  </div>
+
+  <div class="notice-box" style="background:#1a150a;border-color:#3a2a0a;margin-bottom:12px">
+    <div class="notice-icon" style="color:#facc15">⚠</div>
+    <div>
+      <div class="notice-title" style="color:#fde68a">MSG Type은 반드시 상대방 기종에 맞게 설정</div>
+      <div class="notice-body" style="color:#78633a">잘못 선택하면 통신은 되는 것처럼 보여도<br>데이터가 올바르게 전송되지 않습니다.</div>
+    </div>
+  </div>
+
+  <!-- Logix5000 -->
+  <div class="msgtype-card">
+    <div class="msgtype-header">
+      <span class="plc-badge l5k">Logix5000 (ControlLogix / CompactLogix)</span>
+    </div>
+    <div class="msgtype-row header-row">
+      <span>MSG Type</span><span>방향</span><span>설명</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>CIP Data Table Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>상대 Logix에서 데이터 읽기 ⭐</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>CIP Data Table Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>상대 Logix에 데이터 쓰기 ⭐</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>CIP Generic</code></span>
+      <span class="dir-badge both-dir">READ/WRITE</span>
+      <span>범용 CIP 서비스 (고급)</span>
+    </div>
+  </div>
+
+  <!-- PLC-5 -->
+  <div class="msgtype-card">
+    <div class="msgtype-header">
+      <span class="plc-badge plc5">PLC-5</span>
+    </div>
+    <div class="msgtype-row header-row">
+      <span>MSG Type</span><span>방향</span><span>설명</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>PLC5 Typed Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>PLC-5에서 데이터 읽기 ⭐</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>PLC5 Typed Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>PLC-5에 데이터 쓰기 ⭐</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>PLC5 Word Range Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>워드 단위 범위 읽기</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>PLC5 Word Range Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>워드 단위 범위 쓰기</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>Block Transfer Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>블록 전송 읽기 (BTR)</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>Block Transfer Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>블록 전송 쓰기 (BTW)</span>
+    </div>
+  </div>
+
+  <!-- SLC -->
+  <div class="msgtype-card">
+    <div class="msgtype-header">
+      <span class="plc-badge slc">SLC 500 / MicroLogix</span>
+    </div>
+    <div class="msgtype-row header-row">
+      <span>MSG Type</span><span>방향</span><span>설명</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>SLC Typed Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>SLC에서 데이터 읽기 ⭐</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>SLC Typed Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>SLC에 데이터 쓰기 ⭐</span>
+    </div>
+  </div>
+
+  <!-- PLC-3 -->
+  <div class="msgtype-card">
+    <div class="msgtype-header">
+      <span class="plc-badge" style="background:#0d1a2a;color:#38bdf8;border:1px solid #1a3a5a">PLC-3</span>
+    </div>
+    <div class="msgtype-row header-row">
+      <span>MSG Type</span><span>방향</span><span>설명</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>PLC3 Typed Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>PLC-3에서 데이터 읽기 ⭐</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>PLC3 Typed Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>PLC-3에 데이터 쓰기 ⭐</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>PLC3 Word Range Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>워드 단위 범위 읽기</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>PLC3 Word Range Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>워드 단위 범위 쓰기</span>
+    </div>
+  </div>
+
+  <!-- PLC-2 -->
+  <div class="msgtype-card">
+    <div class="msgtype-header">
+      <span class="plc-badge plc2">PLC-2</span>
+    </div>
+    <div class="msgtype-row header-row">
+      <span>MSG Type</span><span>방향</span><span>설명</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>PLC2 Unprotected Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>PLC-2에서 읽기 ⭐</span>
+    </div>
+    <div class="msgtype-row recommended">
+      <span><code>PLC2 Unprotected Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>PLC-2에 쓰기 ⭐</span>
+    </div>
+  </div>
+
+  <!-- Module Reconfigure -->
+  <div class="msgtype-card">
+    <div class="msgtype-header">
+      <span class="plc-badge" style="background:#1a1a2a;color:#a78bfa;border:1px solid #3a3a5a">기타</span>
+    </div>
+    <div class="msgtype-row header-row">
+      <span>MSG Type</span><span>방향</span><span>설명</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>Module Reconfigure</code></span>
+      <span class="dir-badge both-dir">CONFIG</span>
+      <span>모듈 파라미터 재설정</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>SERCOS IDN Read</code></span>
+      <span class="dir-badge read-dir">READ</span>
+      <span>SERCOS 드라이브 IDN 읽기</span>
+    </div>
+    <div class="msgtype-row">
+      <span><code>SERCOS IDN Write</code></span>
+      <span class="dir-badge write-dir">WRITE</span>
+      <span>SERCOS 드라이브 IDN 쓰기</span>
+    </div>
+  </div>
+
+</div>
+<div id="tab-errcode" class="hidden">
+
+  <!-- Search box -->
+  <div class="err-search-wrap">
+    <input type="text" id="err-search" placeholder="코드 또는 설명 검색  예: 0006, timeout, connection..." oninput="filterErrors()" autocomplete="off">
+    <div class="err-search-icon">⌕</div>
+  </div>
+
+  <!-- Category filter pills -->
+  <div class="err-pills">
+    <button class="err-pill active" onclick="setCat(this,'all')">전체</button>
+    <button class="err-pill" onclick="setCat(this,'connection')">연결</button>
+    <button class="err-pill" onclick="setCat(this,'data')">데이터</button>
+    <button class="err-pill" onclick="setCat(this,'msg')">메시지</button>
+    <button class="err-pill" onclick="setCat(this,'device')">장치</button>
+  </div>
+
+  <div id="err-list"></div>
+  <div id="err-empty" class="err-empty hidden">검색 결과 없음</div>
+</div>
+
+<div id="tab-guide" class="hidden">
+
+  <div class="guide-block">
+    <h3>▶ ENET / CNET 직접 연결 PATH</h3>
+    <div class="struct-grid">
+      <span class="struct-key">1</span><span class="struct-val">Backplane 포트 (항상 1)</span>
+      <span class="struct-key">[내 슬롯]</span><span class="struct-val">내 ENET/CNET 카드 슬롯 번호</span>
+      <span class="struct-key">2</span><span class="struct-val">외부 통신 포트 (ENET/CNET)</span>
+      <span class="struct-key">[IP or 노드]</span><span class="struct-val">상대방 IP 주소 또는 CNET 노드 번호</span>
+      <span class="struct-key">1, 0</span><span class="struct-val">상대방 Backplane 진입</span>
+      <span class="struct-key">2, [CPU Slot]</span><span class="struct-val">상대방 CPU 슬롯</span>
+      <span class="struct-key">1, [CPU Slot]</span><span class="struct-val">상대방 CPU 최종 지정</span>
+    </div>
+    <div class="guide-example">
+      <div class="ge-label">ENET 예시</div>
+      <code>1,3,2,192.168.1.10,1,0,2,0,1,0</code>
+      <div class="ge-desc">내 ENET 슬롯=3 → 상대방 IP=192.168.1.10 → CPU=슬롯0</div>
+    </div>
+  </div>
+
+  <div class="guide-block">
+    <h3>▶ 브릿지 (경유) PATH 사용법</h3>
+    <div class="guide-notice">
+      경유 탭은 <strong>내 PLC → 중간 PLC → 목적지 PLC</strong> 처럼<br>
+      직접 연결이 아닌 <strong>다른 PLC를 거쳐서</strong> 통신할 때 사용합니다.
+    </div>
+
+    <div class="guide-step-list">
+      <div class="gsl-item">
+        <div class="gsl-num">1</div>
+        <div class="gsl-body">
+          <div class="gsl-title">통신 방식 선택</div>
+          <div class="gsl-desc">
+            <b style="color:#60a5fa">ENET</b> — 이더넷만 사용할 때<br>
+            <b style="color:#fb923c">CNET</b> — ControlNet만 사용할 때<br>
+            <b style="color:#a78bfa">혼합</b> — ENET과 CNET을 섞어 쓸 때 (각 구간마다 선택 가능)
+          </div>
+        </div>
+      </div>
+      <div class="gsl-item">
+        <div class="gsl-num">2</div>
+        <div class="gsl-body">
+          <div class="gsl-title">경유 PLC 수 선택</div>
+          <div class="gsl-desc">중간에 거쳐 가는 PLC 수를 선택하세요. 1~3개 가능.</div>
+        </div>
+      </div>
+      <div class="gsl-item">
+        <div class="gsl-num">3</div>
+        <div class="gsl-body">
+          <div class="gsl-title">① 출발지 PLC — 내 통신 카드 슬롯 선택</div>
+          <div class="gsl-desc">숫자 버튼에서 <b style="color:#00e5ff">내 ENET/CNET 카드가 꽂힌 슬롯 번호</b>를 터치하세요.</div>
+        </div>
+      </div>
+      <div class="gsl-item">
+        <div class="gsl-num">4</div>
+        <div class="gsl-body">
+          <div class="gsl-title">② 경유 PLC — 진입/출력 슬롯 + 주소 입력</div>
+          <div class="gsl-desc">
+            <b style="color:#fbbf24">진입 슬롯</b> — 경유 PLC에서 <u>외부 신호가 들어오는</u> 통신 카드 슬롯<br>
+            <b style="color:#fbbf24">주소</b> — 경유 PLC의 IP 또는 CNET 노드 번호<br>
+            <b style="color:#fbbf24">출력 슬롯</b> — 경유 PLC에서 <u>다음 PLC로 나가는</u> 통신 카드 슬롯<br>
+            <span style="color:#484f58;font-size:11px">※ 진입/출력이 같은 카드라면 같은 슬롯 번호 선택</span>
+          </div>
+        </div>
+      </div>
+      <div class="gsl-item">
+        <div class="gsl-num">5</div>
+        <div class="gsl-body">
+          <div class="gsl-title">③ 목적지 PLC — 주소 + CPU 슬롯 선택</div>
+          <div class="gsl-desc">목적지 PLC의 IP 또는 노드 번호를 입력하고, CPU 슬롯을 선택하세요.</div>
+        </div>
+      </div>
+      <div class="gsl-item">
+        <div class="gsl-num">6</div>
+        <div class="gsl-body">
+          <div class="gsl-title">PATH 생성 버튼 클릭</div>
+          <div class="gsl-desc">생성된 PATH를 그대로 Studio 5000 MSG Configuration의 <b>Path</b> 칸에 붙여넣기 하세요.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="guide-example" style="margin-top:12px">
+      <div class="ge-label">브릿지 경유 예시 (ENET 1홉)</div>
+      <code>1,3,2,192.168.1.5,1,0,2,4,2,192.168.1.20,1,0,2,0,1,0</code>
+      <div class="ge-desc">
+        내 ENET 슬롯=3 → 경유 PLC (192.168.1.5) 출력슬롯=4 → 목적지 (192.168.1.20) CPU=슬롯0
+      </div>
+    </div>
+
+    <div class="guide-example" style="margin-top:8px">
+      <div class="ge-label">혼합 예시 (ENET → CNET 경유)</div>
+      <code>1,3,2,192.168.1.5,1,0,2,6,2,4,1,0,2,0,1,0</code>
+      <div class="ge-desc">
+        내 ENET 슬롯=3 → 경유 PLC (IP=192.168.1.5) CNET 출력슬롯=6 → CNET 노드4 목적지 CPU=슬롯0
+      </div>
+    </div>
+  </div>
+
+  <div class="guide-block">
+    <h3>▶ 슬롯 색상 의미</h3>
+    <p>
+      <span style="color:#00e5ff">■</span> <b style="color:#00e5ff">파란색</b> = 내 카드 슬롯 (출발지)<br>
+      <span style="color:#fbbf24">■</span> <b style="color:#fbbf24">노란색</b> = 경유 PLC 슬롯<br>
+      <span style="color:#ff6d00">■</span> <b style="color:#ff6d00">주황색</b> = 목적지 CPU 슬롯<br>
+      <span style="color:#00c853">■</span> <b style="color:#00c853">초록색</b> = Slot 0 힌트 (보통 CPU 자리)
+    </p>
+  </div>
+
+  <div class="guide-block">
+    <h3>▶ 자주 쓰는 통신 포트 번호</h3>
+    <div class="struct-grid">
+      <span class="struct-key">1</span><span class="struct-val">Backplane (랙 내부)</span>
+      <span class="struct-key">2</span><span class="struct-val">ENET / CNET (외부 통신)</span>
+      <span class="struct-key">3</span><span class="struct-val">DH+ (Data Highway Plus)</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const state = {
+  myEnet: null, targetEnet: null,
+  myCnet: null, targetCnet: null
+};
+
+function switchTab(name) {
+  ['enet','bridge','cnet','msgcfg','errcode','guide'].forEach((t,i) => {
+    document.getElementById('tab-'+t).classList.add('hidden');
+    document.querySelectorAll('.tab')[i].classList.remove('active');
+  });
+  document.getElementById('tab-'+name).classList.remove('hidden');
+  document.querySelectorAll('.tab')[['enet','bridge','cnet','msgcfg','errcode','guide'].indexOf(name)].classList.add('active');
+}
+
+// ===== RACK BUILDER =====
+function buildRack(containerId, stateKey, colorClass, badgeId, modTag) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = '';
+  for (let i = 0; i <= 15; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'rack-slot ' + (i === 0 ? 'cpu-slot' : 'empty');
+    slot.dataset.num = i;
+    const face = document.createElement('div'); face.className = 'slot-face';
+    const handle = document.createElement('div'); handle.className = 'slot-handle';
+    face.appendChild(handle);
+    const tag = document.createElement('div'); tag.className = 'module-tag';
+    tag.textContent = i === 0 ? 'CPU' : ''; face.appendChild(tag);
+    const leds = document.createElement('div'); leds.className = 'slot-leds';
+    for (let l = 0; l < 3; l++) { const led = document.createElement('div'); led.className = 's-led'; leds.appendChild(led); }
+    face.appendChild(leds);
+    const num = document.createElement('div'); num.className = 'slot-num';
+    num.textContent = i; face.appendChild(num);
+    slot.appendChild(face);
+    slot.addEventListener('click', function() {
+      el.querySelectorAll('.rack-slot').forEach(s => {
+        const n = parseInt(s.dataset.num);
+        s.className = 'rack-slot ' + (n === 0 ? 'cpu-slot' : 'empty');
+        s.querySelector('.module-tag').textContent = n === 0 ? 'CPU' : '';
+      });
+      slot.className = 'rack-slot ' + colorClass;
+      slot.querySelector('.module-tag').textContent = colorClass === 'sel-me' ? modTag : 'CPU';
+      state[stateKey] = i;
+      const badge = document.getElementById(badgeId);
+      if (badge) badge.innerHTML = 'SLOT <span>' + i + '</span> 선택됨';
+    });
+    el.appendChild(slot);
+  }
+}
+
+buildRack('my-enet-rack',    'myEnet',    'sel-me',   'my-enet-badge',    'ENET');
+buildRack('target-enet-rack','targetEnet','sel-them', 'target-enet-badge','IO');
+buildRack('my-cnet-rack',    'myCnet',    'sel-me',   'my-cnet-badge',    'CNET');
+buildRack('target-cnet-rack','targetCnet','sel-them', 'target-cnet-badge','IO');
+
+// ===== BRIDGE =====
+let brType = 'enet', brHops = 1, brNodes = [];
+
+function defNet() { return brType === 'cnet' ? 'cnet' : 'enet'; }
+
+function initBrNodes() {
+  const prev = brNodes.slice();
+  const ga = function(pi) { return (prev[pi] && prev[pi].addr) || ''; };
+  brNodes = [];
+  brNodes.push({ role:'src', slot:null, netType:defNet(), addr:'' });
+  for (let h = 0; h < brHops; h++) {
+    brNodes.push({ role:'hop', hopIdx:h, inNetType:defNet(), outNetType:defNet(), inSlot:null, outSlot:null, addr:ga(h+1) });
+  }
+  brNodes.push({ role:'dst', slot:null, netType:defNet(), addr:ga(brHops+1) });
+}
+
+function setBrType(btn, t) {
+  document.querySelectorAll('.br-type-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active'); brType = t; renderBridge();
+}
+function setBrHops(btn, n) {
+  document.querySelectorAll('.hop-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active'); brHops = n; renderBridge();
+}
+function renderBridge() {
+  initBrNodes(); renderFlowBar(); renderBrCards();
+  document.getElementById('bridge-result').classList.add('hidden');
+}
+
+function renderFlowBar() {
+  var el = document.getElementById('br-flow-preview');
+  var icons = ['①','②','③','④','⑤'];
+  var h = '<div class="br-flow">';
+  for (var i = 0; i < brNodes.length; i++) {
+    var n = brNodes[i];
+    var cls = n.role==='src' ? 'fn-src' : n.role==='hop' ? 'fn-hop' : 'fn-dst';
+    var top = n.role==='src' ? '출발지' : n.role==='dst' ? '목적지' : ('경유' + (brHops>1 ? n.hopIdx+1 : ''));
+    var slot = n.role==='hop' ? ('In:'+(n.inSlot===null?'?':n.inSlot)+' Out:'+(n.outSlot===null?'?':n.outSlot)) : ('슬롯:'+(n.slot===null?'?':n.slot));
+    var addr = n.addr ? ('<br><span style="font-size:9px;opacity:.65">' + n.addr + '</span>') : '';
+    h += '<div class="br-flow-node ' + cls + '">' + icons[i] + ' ' + top + '<br>' + slot + addr + '</div>';
+    if (i < brNodes.length - 1) h += '<span class="br-flow-arrow">→</span>';
+  }
+  el.innerHTML = h + '</div>';
+}
+
+function slotBtns(ni, key, sc) {
+  var cur = brNodes[ni][key];
+  var h = '<div class="br-slot-btns" id="sbg-' + ni + '-' + key + '">';
+  for (var i = 0; i <= 15; i++) {
+    var sel = (cur === i);
+    var cls = sel ? sc : (i===0 ? 'slot0' : '');
+    h += '<button class="br-slot-btn ' + cls + '" data-ni="' + ni + '" data-key="' + key + '" data-val="' + i + '" data-sc="' + sc + '" onclick="pickBrSlot(this)">' + i + '</button>';
+  }
+  return h + '</div>';
+}
+function pickBrSlot(btn) {
+  var ni  = parseInt(btn.dataset.ni);
+  var key = btn.dataset.key;
+  var val = parseInt(btn.dataset.val);
+  var sc  = btn.dataset.sc;
+  brNodes[ni][key] = val;
+  btn.closest('.br-slot-btns').querySelectorAll('.br-slot-btn').forEach(function(b, i) {
+    b.className = 'br-slot-btn' + (i===0 ? ' slot0' : '');
+  });
+  btn.className = 'br-slot-btn ' + sc;
+  renderFlowBar();
+}
+
+function mixedPicker(ni, key, val) {
+  if (brType !== 'mixed') return '';
+  return '<div class="net-type-mini">'
+    + '<button class="ntm-btn ' + (val==='enet'?'active-enet':'') + '" data-ni="'+ni+'" data-key="'+key+'" data-val="enet" onclick="setBrNetBtn(this)">ENET</button>'
+    + '<button class="ntm-btn ' + (val==='cnet'?'active-cnet':'') + '" data-ni="'+ni+'" data-key="'+key+'" data-val="cnet" onclick="setBrNetBtn(this)">CNET</button>'
+    + '</div>';
+}
+function setBrNetBtn(btn) {
+  var ni  = parseInt(btn.dataset.ni);
+  var key = btn.dataset.key;
+  var val = btn.dataset.val;
+  brNodes[ni][key] = val;
+  btn.closest('.net-type-mini').querySelectorAll('.ntm-btn').forEach(function(b) { b.className = 'ntm-btn'; });
+  btn.classList.add(val==='enet' ? 'active-enet' : 'active-cnet');
+}
+function netTag(nt, lbl) {
+  return '<div class="br-net-tag ' + (nt==='cnet'?'net-cnet':'net-enet') + '">' + lbl + '</div>';
+}
+function addrL(nt) { return nt==='cnet' ? '📡 CNET 노드 번호' : '🌐 IP 주소'; }
+function addrP(nt) { return nt==='cnet' ? '예: 3' : '예: 192.168.1.10'; }
+
+function srcCardHTML(n, icon, ni) {
+  var nt = n.netType;
+  return '<div class="br-card-hdr hdr-src"><span class="step-num">' + icon + '</span> 출발지 PLC</div>'
+    + '<div class="br-card-body">'
+    + (brType==='mixed' ? mixedPicker(ni,'netType',nt) : netTag(nt, nt==='cnet'?'📡 CNET':'🌐 ENET'))
+    + '<div class="br-slot-row"><div class="br-slot-label">'+(nt==='cnet'?'📡 CNET 카드 슬롯':'🌐 ENET 카드 슬롯')+'<span class="br-field-hint"> — 숫자를 터치하세요</span></div>'
+    + slotBtns(ni,'slot','sel-src') + '</div></div>';
+}
+function hopCardHTML(n, icon, ni) {
+  var int_ = n.inNetType, out_ = n.outNetType;
+  var lbl = brHops > 1 ? ('경유 PLC #' + (n.hopIdx+1)) : '경유 PLC (브릿지)';
+  return '<div class="br-card-hdr hdr-hop"><span class="step-num">' + icon + '</span> ' + lbl + '</div>'
+    + '<div class="br-card-body">'
+    + '<div class="br-field-group"><div class="br-slot-label">🔌 진입 슬롯<span class="br-field-hint"> — 들어오는 통신 카드</span></div>'
+    + (brType==='mixed' ? mixedPicker(ni,'inNetType',int_) : netTag(int_, int_==='cnet'?'📡 CNET 진입':'🌐 ENET 진입'))
+    + slotBtns(ni,'inSlot','sel-hop') + '</div>'
+    + '<div class="br-field-group"><div class="br-slot-label">' + addrL(int_) + '<span class="br-field-hint"> — 이 경유 PLC 주소</span></div>'
+    + '<input class="br-addr-input" placeholder="' + addrP(int_) + '" value="' + (n.addr||'') + '" data-ni="'+ni+'" oninput="brNodes[parseInt(this.dataset.ni)].addr=this.value;renderFlowBar()"></div>'
+    + '<div class="br-field-group"><div class="br-slot-label">🔌 출력 슬롯<span class="br-field-hint"> — 다음 PLC로 나가는 카드</span></div>'
+    + (brType==='mixed' ? mixedPicker(ni,'outNetType',out_) : netTag(out_, out_==='cnet'?'📡 CNET 출력':'🌐 ENET 출력'))
+    + slotBtns(ni,'outSlot','sel-hop') + '</div></div>';
+}
+function dstCardHTML(n, icon, ni) {
+  var nt = n.netType;
+  return '<div class="br-card-hdr hdr-dst"><span class="step-num">' + icon + '</span> 목적지 PLC</div>'
+    + '<div class="br-card-body">'
+    + (brType==='mixed' ? mixedPicker(ni,'netType',nt) : netTag(nt, nt==='cnet'?'📡 CNET':'🌐 ENET'))
+    + '<div class="br-field-group"><div class="br-slot-label">' + addrL(nt) + '<span class="br-field-hint"> — 목적지 PLC 주소</span></div>'
+    + '<input class="br-addr-input" placeholder="' + addrP(nt) + '" value="' + (n.addr||'') + '" data-ni="'+ni+'" oninput="brNodes[parseInt(this.dataset.ni)].addr=this.value;renderFlowBar()"></div>'
+    + '<div class="br-field-group"><div class="br-slot-label">🖥️ CPU 슬롯 번호</div>'
+    + slotBtns(ni,'slot','sel-dst') + '</div></div>';
+}
+
+function renderBrCards() {
+  var c = document.getElementById('br-cards-container');
+  c.innerHTML = '';
+  var icons = ['①','②','③','④','⑤'];
+  for (var i = 0; i < brNodes.length; i++) {
+    var node = brNodes[i];
+    var d = document.createElement('div'); d.className = 'br-card';
+    if (node.role==='src') d.innerHTML = srcCardHTML(node, icons[i], i);
+    if (node.role==='hop') d.innerHTML = hopCardHTML(node, icons[i], i);
+    if (node.role==='dst') d.innerHTML = dstCardHTML(node, icons[i], i);
+    c.appendChild(d);
+  }
+}
+
+function generateBridge() {
+  var src  = brNodes[0];
+  var dst  = brNodes[brNodes.length-1];
+  var hops = brNodes.filter(function(n) { return n.role==='hop'; });
+  if (src.slot === null) { alert('① 출발지 슬롯을 선택하세요'); return; }
+  for (var h = 0; h < hops.length; h++) {
+    if (hops[h].inSlot  === null) { alert('경유 #'+(h+1)+' 진입 슬롯을 선택하세요'); return; }
+    if (!hops[h].addr)            { alert('경유 #'+(h+1)+' 주소를 입력하세요'); return; }
+    if (hops[h].outSlot === null) { alert('경유 #'+(h+1)+' 출력 슬롯을 선택하세요'); return; }
+  }
+  if (!dst.addr)         { alert('목적지 주소를 입력하세요'); return; }
+  if (dst.slot === null) { alert('목적지 CPU 슬롯을 선택하세요'); return; }
+
+  var parts = [], descs = [];
+  parts.push('1', src.slot); descs.push('BP','출발\n슬롯');
+  hops.forEach(function(hop, h) {
+    parts.push('2', hop.addr, '1', '0', '2', hop.outSlot);
+    descs.push('Port', '경유'+(hops.length>1?h+1:'')+'\n주소', 'BP','','BP','출력\n슬롯');
+  });
+  var ds = dst.slot;
+  parts.push('2', dst.addr, '1', '0', '2', ds, '1', ds);
+  descs.push('Port','목적지\n주소','BP','','BP','목적지\nBP','Port','CPU\n슬롯');
+  document.getElementById('bridge-path').textContent = parts.join(',');
+  buildBreakdown('bridge-bd', parts, descs);
+  document.getElementById('bridge-result').classList.remove('hidden');
+  document.getElementById('bridge-result').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+renderBridge();
+
+const ERROR_CODES = [
+  { code:'0001', desc:'Connection failure', note:'Extended error codes 참조', sev:'critical', cat:'connection' },
+  { code:'0002', desc:'Insufficient resource', note:'리소스 부족', sev:'warning', cat:'device' },
+  { code:'0003', desc:'Invalid value', note:'잘못된 값', sev:'warning', cat:'data' },
+  { code:'0004', desc:'IOI syntax error', note:'Extended error codes 참조', sev:'warning', cat:'data' },
+  { code:'0005', desc:'Destination unknown', note:'클래스 미지원 / 인스턴스 미정의 / 구조체 요소 미정의 — Extended error codes 참조', sev:'warning', cat:'connection' },
+  { code:'0006', desc:'Insufficient packet space', note:'패킷 공간 부족 — 데이터 크기 줄이거나 패킷 분할 확인', sev:'warning', cat:'data' },
+  { code:'0007', desc:'Connection lost', note:'통신 연결 끊김', sev:'critical', cat:'connection' },
+  { code:'0008', desc:'Service unsupported', note:'요청한 서비스를 지원하지 않음', sev:'warning', cat:'device' },
+  { code:'0009', desc:'Error in data segment / Invalid attribute value', note:'데이터 세그먼트 오류 또는 잘못된 속성 값', sev:'warning', cat:'data' },
+  { code:'000A', desc:'Attribute list error', note:'속성 목록 오류', sev:'warning', cat:'data' },
+  { code:'000B', desc:'State already exists', note:'이미 존재하는 상태', sev:'info', cat:'device' },
+  { code:'000C', desc:'Object model conflict', note:'오브젝트 모델 충돌', sev:'warning', cat:'device' },
+  { code:'000D', desc:'Object already exists', note:'오브젝트가 이미 존재함', sev:'info', cat:'device' },
+  { code:'000E', desc:'Attribute cannot be set', note:'해당 속성은 쓰기 불가 (Read-Only)', sev:'warning', cat:'data' },
+  { code:'000F', desc:'Permission denied', note:'권한 없음', sev:'critical', cat:'device' },
+  { code:'0010', desc:'Device state conflict', note:'장치 상태 충돌 — 장치가 해당 명령 수행 불가 상태', sev:'warning', cat:'device' },
+  { code:'0011', desc:'Reply will not fit', note:'응답 데이터가 버퍼에 맞지 않음', sev:'warning', cat:'msg' },
+  { code:'0012', desc:'Fragment primitive', note:'프래그먼트 프리미티브', sev:'info', cat:'msg' },
+  { code:'0013', desc:'Insufficient command data', note:'명령 데이터 부족', sev:'warning', cat:'msg' },
+  { code:'0014', desc:'Attribute not supported', note:'해당 속성 미지원', sev:'warning', cat:'data' },
+  { code:'0015', desc:'Too much data', note:'데이터 크기 초과 — MSG 데이터 크기 확인', sev:'warning', cat:'data' },
+  { code:'001A', desc:'Bridge request too large', note:'브릿지 요청 크기 초과', sev:'warning', cat:'connection' },
+  { code:'001B', desc:'Bridge response too large', note:'브릿지 응답 크기 초과', sev:'warning', cat:'connection' },
+  { code:'001C', desc:'Attribute list shortage', note:'속성 목록 부족', sev:'info', cat:'data' },
+  { code:'001D', desc:'Invalid attribute list', note:'잘못된 속성 목록', sev:'warning', cat:'data' },
+  { code:'001E', desc:'Embedded service error', note:'내장 서비스 오류', sev:'warning', cat:'msg' },
+  { code:'001F', desc:'Connection related failure', note:'Extended error codes 참조', sev:'critical', cat:'connection' },
+  { code:'0022', desc:'Invalid reply received', note:'잘못된 응답 수신', sev:'warning', cat:'msg' },
+  { code:'0025', desc:'Key segment error', note:'키 세그먼트 오류 — 모듈 키 설정 확인', sev:'warning', cat:'data' },
+  { code:'0026', desc:'Invalid IOI error', note:'잘못된 IOI — 태그명 또는 주소 확인', sev:'warning', cat:'data' },
+  { code:'0027', desc:'Unexpected attribute in list', note:'목록에 예상치 못한 속성 포함', sev:'info', cat:'data' },
+  { code:'0028', desc:'DeviceNet error — Invalid member ID', note:'DeviceNet 멤버 ID 오류', sev:'warning', cat:'device' },
+  { code:'0029', desc:'DeviceNet error — Member not settable', note:'DeviceNet 멤버 쓰기 불가', sev:'warning', cat:'device' },
+  { code:'00D1', desc:'Module not in run state', note:'모듈이 RUN 상태가 아님 — 모듈 상태 확인', sev:'critical', cat:'device' },
+  { code:'00FB', desc:'Message port not supported', note:'메시지 포트 미지원', sev:'warning', cat:'msg' },
+  { code:'00FC', desc:'Message unsupported data type', note:'지원하지 않는 데이터 타입 — 소스/목적지 데이터 타입 확인', sev:'warning', cat:'msg' },
+  { code:'00FD', desc:'Message uninitialized', note:'MSG 인스트럭션 초기화 안됨 — MSG 태그 구성 확인', sev:'warning', cat:'msg' },
+  { code:'00FE', desc:'Message timeout', note:'통신 타임아웃 — 네트워크 상태 및 타임아웃 설정 확인', sev:'critical', cat:'msg' },
+  { code:'00FF', desc:'General error', note:'일반 오류 — Extended error codes 참조', sev:'critical', cat:'msg' },
+];
+
+// ===== ACTIONS MAP =====
+const ACTIONS = {
+  '0001': ['Extended error code 확인 (별도 코드 존재)', 'MSG Configuration > Communication Path 재확인', '상대방 PLC 전원 및 통신 카드 상태 점검', 'RSLinx / Studio 5000 에서 Who Active 확인'],
+  '0002': ['CPU 또는 통신 카드의 메모리/연결 수 한계 확인', '불필요한 MSG 인스트럭션 정리', '동시 활성 MSG 수 줄이기 (최대 동시 연결 수 초과 가능성)'],
+  '0003': ['MSG Configuration 에서 설정값 재확인', 'Source/Destination 태그 데이터 타입 일치 여부 확인', '배열 인덱스 범위 초과 여부 확인'],
+  '0004': ['Destination Tag / Element 문자열 오타 확인', 'Logix5000 → Logix5000 이면 태그명 정확히 입력', 'PLC-5/SLC 이면 파일 주소 형식 확인 (예: N7:0)', 'Extended error code 추가 확인'],
+  '0005': ['상대방 PLC 에 해당 태그/파일 존재 여부 확인', 'MSG Type 이 상대방 기종과 일치하는지 확인', 'Destination 태그명/주소 오타 확인', 'Extended error code 추가 확인'],
+  '0006': ['전송 데이터 크기(Elements) 줄이기', '큰 배열을 여러 개의 MSG 로 분할 전송', 'CIP 패킷 크기 한계: 약 500 bytes — 초과 시 분할 필요'],
+  '0007': ['케이블 / 커넥터 물리적 연결 상태 확인', 'ENET 카드 IP 설정 및 네트워크 확인', '상대방 PLC 전원 및 RUN 상태 확인', 'MSG Timeout 값 늘리기 (기본 30초)'],
+  '0008': ['MSG Type 이 상대방 기종과 일치하는지 확인', 'CIP Generic 사용 시 Service Code 재확인', '상대방 PLC 펌웨어 버전 확인'],
+  '0009': ['MSG Configuration 의 데이터 세그먼트 설정 확인', '속성 값 범위 및 형식 재확인', 'Extended error code 추가 확인'],
+  '000A': ['속성 목록 구성 재확인', 'CIP Generic 사용 시 Class/Instance/Attribute 재확인'],
+  '000B': ['이미 생성된 연결 중복 생성 시도 확인', 'PLC 재기동 후 재시도'],
+  '000C': ['객체 모델 충돌 — PLC 재기동 시도', '펌웨어 버전 호환성 확인'],
+  '000D': ['동일 태그/인스턴스 중복 생성 확인', 'PLC 재기동 후 재시도'],
+  '000E': ['Read-Only 속성에 Write 시도 여부 확인', 'MSG Type 을 Read 로 변경'],
+  '000F': ['상대방 PLC 접근 권한 설정 확인', 'FactoryTalk Security 또는 Controller Properties > Security 확인', '상대방 PLC 가 Remote 모드인지 확인'],
+  '0010': ['상대방 PLC 가 PROGRAM 모드 상태인지 확인', '상대방 PLC 를 RUN 모드로 전환', '해당 명령이 현재 장치 상태에서 허용되는지 확인'],
+  '0011': ['응답 데이터 크기 줄이기 (Elements 수 감소)', 'Reply 버퍼 크기 초과 — MSG 분할 전송 고려'],
+  '0012': ['프래그먼트 처리 오류 — PLC 재기동 시도', '통신 카드 펌웨어 업데이트 확인'],
+  '0013': ['MSG Configuration 의 모든 필드 입력 여부 확인', 'Source Tag 및 Element Count 설정 확인'],
+  '0014': ['해당 기종에서 지원하지 않는 속성 — 기종 매뉴얼 확인', 'MSG Type 변경 고려'],
+  '0015': ['전송 데이터 크기(Elements) 초과 — 줄이기', 'CIP 최대 패킷 크기 초과 — MSG 분할 필요'],
+  '001A': ['브릿지(라우터/스위치) 경유 패킷이 너무 큼', '데이터 크기 줄이거나 MSG 분할', '네트워크 경로 단순화 고려'],
+  '001B': ['브릿지 응답 패킷 크기 초과', 'Elements 수 줄이기', '네트워크 경로 확인'],
+  '001C': ['속성 목록 항목 수 부족 — 설정 재확인'],
+  '001D': ['잘못된 속성 목록 — CIP Generic 설정 재확인', 'Class/Instance/Attribute 값 확인'],
+  '001E': ['내장 서비스 오류 — Extended error code 확인', 'PLC 재기동 후 재시도', '펌웨어 버전 확인'],
+  '001F': ['Extended error code 확인 (연결 관련 세부 코드)', 'MSG PATH 재확인', '상대방 PLC 연결 상태 확인', '네트워크 스위치/허브 상태 확인'],
+  '0022': ['MSG Path 중간 장치(브릿지) 설정 확인', '상대방 PLC 기종에 맞는 MSG Type 선택 확인', '통신 카드 재기동 시도'],
+  '0025': ['MSG Configuration 의 Key Segment 설정 확인', '모듈 키(Vendor ID, Product Type 등) 일치 여부 확인', 'Compatibility 체크박스 해제 시도'],
+  '0026': ['Destination Tag 이름 오타 없는지 확인', '배열 인덱스 및 멤버 이름 확인', '태그가 상대방 PLC 에 실제로 존재하는지 확인'],
+  '0027': ['CIP Generic 요청에 불필요한 속성 포함 — 재확인', '요청 데이터 구조 간소화'],
+  '0028': ['DeviceNet 멤버 ID 설정 재확인', 'DeviceNet 스캐너 설정 확인'],
+  '0029': ['Read-Only DeviceNet 멤버에 Write 시도 여부 확인', 'DeviceNet 장치 매뉴얼에서 멤버 속성 확인'],
+  '00D1': ['상대방 모듈이 FAULT 상태인지 확인 (I/O Tree 확인)', '모듈 전원 및 케이블 점검', '모듈 재기동 또는 교체 검토', '상대방 PLC 를 RUN 모드로 전환'],
+  '00FB': ['MSG Path 의 포트 번호 확인', '해당 포트를 지원하는 통신 카드인지 확인'],
+  '00FC': ['Source/Destination 태그 데이터 타입 확인', 'SINT/INT/DINT/REAL 타입 불일치 여부 확인', '상대방 파일 타입과 일치하는 배열 타입 사용'],
+  '00FD': ['MSG 태그(구조체)가 올바르게 생성되었는지 확인', 'MSG Configuration 다시 열고 모든 항목 입력 확인', 'MSG 태그 삭제 후 재생성'],
+  '00FE': ['네트워크 케이블/스위치 물리 연결 확인', '상대방 PLC IP Ping 테스트', 'MSG Configuration > Timeout 값 늘리기', '방화벽 또는 네트워크 보안 장비 확인', 'ENET 카드 IP 설정 및 서브넷 확인'],
+  '00FF': ['Extended error code 반드시 확인', 'RSLogix / Studio 5000 에서 상세 오류 메시지 확인', '상대방 PLC 상태 및 네트워크 전반 점검'],
+};
+
+const SEV_CLASS = { critical:'sev-critical', warning:'sev-warning', info:'sev-info', msg:'sev-msg' };
+const TAG_CLASS = { connection:'tag-connection', data:'tag-data', msg:'tag-msg', device:'tag-device' };
+const TAG_LABEL = { connection:'연결', data:'데이터', msg:'메시지', device:'장치' };
+
+let currentCat = 'all';
+
+function renderErrors(list) {
+  const el = document.getElementById('err-list');
+  const empty = document.getElementById('err-empty');
+  if (!list.length) { el.innerHTML=''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  el.innerHTML = list.map(e => {
+    const actions = ACTIONS[e.code] || [];
+    const hasActions = actions.length > 0;
+    const actionsHtml = hasActions ? `
+      <div class="err-actions" id="act-${e.code}">
+        <div class="err-actions-title">🔧 조치 사항</div>
+        <ol class="err-action-list">
+          ${actions.map(a => `<li>${a}</li>`).join('')}
+        </ol>
+      </div>` : '';
+    return `
+    <div class="err-item ${hasActions ? 'has-actions' : ''}" onclick="${hasActions ? `toggleAction('${e.code}',this)` : ''}">
+      <div class="err-code-badge ${SEV_CLASS[e.sev]}">${e.code}</div>
+      <div class="err-content">
+        <div class="err-desc">${e.desc}</div>
+        <div class="err-note ${e.note.includes('Extended') ? 'has-ext':''}">${e.note}</div>
+        <div class="err-bottom-row">
+          <span class="err-tag ${TAG_CLASS[e.cat]}">${TAG_LABEL[e.cat]}</span>
+          ${hasActions ? '<span class="err-expand-hint">탭하여 조치사항 보기 ▼</span>' : ''}
+        </div>
+        ${actionsHtml}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleAction(code, card) {
+  const panel = card.querySelector('#act-' + code);
+  const hint  = card.querySelector('.err-expand-hint');
+  if (!panel) return;
+  const open = panel.classList.toggle('open');
+  card.classList.toggle('expanded', open);
+  if (hint) hint.textContent = open ? '닫기 ▲' : '탭하여 조치사항 보기 ▼';
+}
+
+function filterErrors() {
+  const q = document.getElementById('err-search').value.toLowerCase().trim();
+  let list = currentCat === 'all' ? ERROR_CODES : ERROR_CODES.filter(e => e.cat === currentCat);
+  if (q) list = list.filter(e =>
+    e.code.toLowerCase().includes(q) ||
+    e.desc.toLowerCase().includes(q) ||
+    e.note.toLowerCase().includes(q)
+  );
+  renderErrors(list);
+}
+
+function setCat(btn, cat) {
+  document.querySelectorAll('.err-pill').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  currentCat = cat;
+  filterErrors();
+}
+
+// Initial render
+renderErrors(ERROR_CODES);
+
+function buildBreakdown(id, parts, descs) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  parts.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'bd-item';
+    d.innerHTML = '<span class="bd-val">' + p + '</span><span class="bd-desc">' + (descs[i]||'') + '</span>';
+    el.appendChild(d);
+  });
+}
+
+function generateEnet() {
+  if (state.myEnet === null) { alert('본인 ENET 슬롯을 선택하세요'); return; }
+  const ip = document.getElementById('target-ip').value.trim();
+  if (!ip) { alert('상대방 IP를 입력하세요'); return; }
+  if (state.targetEnet === null) { alert('상대방 CPU 슬롯을 선택하세요'); return; }
+
+  const ms = state.myEnet, ts = state.targetEnet;
+  document.getElementById('enet-ab').textContent = '1,'+ms+',2,'+ip+',1,0,2,'+ts+',1,'+ts;
+  document.getElementById('enet-ba').textContent = '1,'+ts+',2,'+ip+',1,0,2,'+ms+',1,'+ms;
+  buildBreakdown('enet-ab-bd', ['1',ms,'2',ip,'1','0','2',ts,'1',ts],
+    ['Port','내ENET','Port','상대IP','BP','','BP','상대BP','Port','상대CPU']);
+  buildBreakdown('enet-ba-bd', ['1',ts,'2',ip,'1','0','2',ms,'1',ms],
+    ['Port','상대ENET','Port','내IP','BP','','BP','내BP','Port','내CPU']);
+
+  document.getElementById('enet-result').classList.remove('hidden');
+  document.getElementById('enet-result').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function generateCnet() {
+  if (state.myCnet === null) { alert('본인 CNET 슬롯을 선택하세요'); return; }
+  const node = document.getElementById('target-node').value.trim();
+  if (!node) { alert('상대방 노드 번호를 입력하세요'); return; }
+  if (state.targetCnet === null) { alert('상대방 CPU 슬롯을 선택하세요'); return; }
+
+  const ms = state.myCnet, ts = state.targetCnet;
+  document.getElementById('cnet-ab').textContent = '1,'+ms+',2,'+node+',1,0,2,'+ts+',1,'+ts;
+  document.getElementById('cnet-ba').textContent = '1,'+ts+',2,'+node+',1,0,2,'+ms+',1,'+ms;
+  buildBreakdown('cnet-ab-bd', ['1',ms,'2',node,'1','0','2',ts,'1',ts],
+    ['Port','내CNET','Port','노드','BP','','BP','상대BP','Port','상대CPU']);
+  buildBreakdown('cnet-ba-bd', ['1',ts,'2',node,'1','0','2',ms,'1',ms],
+    ['Port','상대CNET','Port','노드','BP','','BP','내BP','Port','내CPU']);
+
+  document.getElementById('cnet-result').classList.remove('hidden');
+  document.getElementById('cnet-result').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function copyPath(id, btn) {
+  const t = document.getElementById(id).textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+    .catch(() => {
+      const ta = document.createElement('textarea');
+      ta.value = t; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    });
+  btn.textContent = '[ COPIED ✓ ]';
+  btn.classList.add('copied');
+  setTimeout(() => { btn.textContent='[ COPY ]'; btn.classList.remove('copied'); }, 2000);
+}
+
+// Service Worker 등록 (오프라인 지원)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// PWA 설치 버튼 — beforeinstallprompt 이벤트 캐치
+let _deferredPrompt = null;
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _deferredPrompt = e;
+  document.getElementById('pwa-banner').style.display = 'block';
+});
+
+function installPWA() {
+  if (!_deferredPrompt) return;
+  _deferredPrompt.prompt();
+  _deferredPrompt.userChoice.then(() => {
+    document.getElementById('pwa-banner').style.display = 'none';
+    _deferredPrompt = null;
+  });
+}
+
+window.addEventListener('appinstalled', () => {
+  document.getElementById('pwa-banner').style.display = 'none';
+});
+</script>
+</body>
+</html>
